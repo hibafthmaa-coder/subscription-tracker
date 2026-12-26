@@ -1,0 +1,155 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Plus, CheckCircle, Pencil } from 'lucide-react';
+import { apiRequest } from '../api/client';
+import { formatDate, formatINR } from '../utils/format';
+import PaymentModal from '../components/PaymentModal';
+
+export default function PaymentsPage() {
+  const [payments, setPayments] = useState([]);
+  const [subscriptions, setSubscriptions] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [showModal, setShowModal] = useState(false);
+  const [editingPayment, setEditingPayment] = useState(null);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [payData, subData] = await Promise.all([
+        apiRequest('/payments'),
+        apiRequest('/subscriptions'),
+      ]);
+      setPayments(payData.payments);
+      setSubscriptions(subData.subscriptions);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  async function handleConfirmPaid(paymentId) {
+    setError('');
+    try {
+      await apiRequest(`/payments/${paymentId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'PAID' }),
+      });
+      loadData();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Payment History</h1>
+          <p className="page-subtitle">
+            Manual payment records (newest first). Confirmed Paid entries advance the subscription&apos;s next renewal date.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={subscriptions.length === 0}
+          onClick={() => setShowModal(true)}
+        >
+          <Plus size={18} />
+          Record Payment
+        </button>
+      </div>
+
+      {error && <div className="alert-error">{error}</div>}
+
+      {loading ? (
+        <div className="card">Loading payment history...</div>
+      ) : payments.length === 0 ? (
+        <div className="card empty-state">
+          <h3>No payments recorded yet</h3>
+          <p>
+            {subscriptions.length === 0
+              ? 'Add a subscription first before recording manual payments.'
+              : 'Record your first Paid or Pending subscription payment.'}
+          </p>
+        </div>
+      ) : (
+        <div className="card table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Subscription</th>
+                <th>Billing Cycle Key</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Notes</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {payments.map((p) => (
+                <tr key={p.id}>
+                  <td>{formatDate(p.paymentDate)}</td>
+                  <td style={{ fontWeight: 700 }}>{p.subscriptionName || 'Subscription'}</td>
+                  <td style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
+                    {p.billingCycleKey}
+                  </td>
+                  <td style={{ fontWeight: 800 }}>{formatINR(p.amount)}</td>
+                  <td>
+                    <span className={`badge badge-${p.status.toLowerCase()}`}>{p.status}</span>
+                  </td>
+                  <td style={{ color: 'var(--ink-secondary)' }}>{p.notes || '—'}</td>
+                  <td>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {p.status === 'PENDING' && (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => handleConfirmPaid(p.id)}
+                        >
+                          <CheckCircle size={13} />
+                          Mark Paid
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => setEditingPayment(p)}
+                      >
+                        <Pencil size={13} />
+                        Edit
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {(showModal || editingPayment) && (
+        <PaymentModal
+          subscriptions={subscriptions}
+          initialData={editingPayment}
+          onClose={() => {
+            setShowModal(false);
+            setEditingPayment(null);
+          }}
+          onSaved={() => {
+            setShowModal(false);
+            setEditingPayment(null);
+            loadData();
+          }}
+        />
+      )}
+    </div>
+  );
+}
