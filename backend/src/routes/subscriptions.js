@@ -4,6 +4,7 @@ const { requireAuth } = require('../middleware/auth');
 const { validateSubscriptionInput } = require('../utils/validation');
 const { toMonthlyEquivalent, SUBSCRIPTION_STATUSES } = require('../utils/calculations');
 const { toUTCDate, formatUTCDate } = require('../utils/dates');
+const { checkSubscriptionReminderNow } = require('../services/reminderService');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -69,6 +70,12 @@ router.post('/', async (req, res, next) => {
         notes: typeof req.body.notes === 'string' ? req.body.notes.trim() || null : null,
       },
     });
+
+    if (subscription.status === 'ACTIVE') {
+      checkSubscriptionReminderNow(subscription.id).catch((err) => {
+        console.error('[ImmediateReminder] Error after create:', err);
+      });
+    }
 
     return res.status(201).json({ subscription: serializeSubscription(subscription) });
   } catch (err) {
@@ -167,6 +174,12 @@ router.patch('/:id', async (req, res, next) => {
       return sub;
     });
 
+    if (updated.status === 'ACTIVE') {
+      checkSubscriptionReminderNow(updated.id).catch((err) => {
+        console.error('[ImmediateReminder] Error after update:', err);
+      });
+    }
+
     return res.json({ subscription: serializeSubscription(updated) });
   } catch (err) {
     return next(err);
@@ -214,6 +227,12 @@ async function transitionStatus(req, res, next, targetStatus) {
 
       return sub;
     });
+
+    if (targetStatus === 'ACTIVE') {
+      checkSubscriptionReminderNow(updated.id).catch((err) => {
+        console.error('[ImmediateReminder] Error after resume:', err);
+      });
+    }
 
     return res.json({ subscription: serializeSubscription(updated) });
   } catch (err) {

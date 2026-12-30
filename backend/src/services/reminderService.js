@@ -79,6 +79,115 @@ async function sendReminderEmail({ to, subject, text }) {
 
 let isProcessingReminders = false;
 
+async function sendReminderForSubscription(sub, targetRenewalDate, daysBefore) {
+  if (!sub || !sub.user || !sub.user.email) {
+    return 'skipped';
+  }
+
+  // Idempotent check using unique (subscriptionId, renewalDate, daysBefore)
+  const existing = await prisma.reminder.findUnique({
+    where: {
+      subscriptionId_renewalDate_daysBefore: {
+        subscriptionId: sub.id,
+        renewalDate: targetRenewalDate,
+        daysBefore,
+      },
+    },
+  });
+
+  if (existing && existing.status === 'SENT') {
+    return 'skipped';
+  }
+
+  let reminder = existing;
+  if (!reminder) {
+    try {
+      reminder = await prisma.reminder.create({
+        data: {
+          userId: sub.userId,
+          subscriptionId: sub.id,
+          renewalDate: targetRenewalDate,
+          daysBefore,
+          scheduledFor: new Date(),
+          status: 'PENDING',
+        },
+      });
+    } catch (err) {
+      if (err.code === 'P2002') {
+        return 'skipped';
+      }
+      throw err;
+    }
+  }
+
+  const { subject, text } = buildReminderEmail({
+    userName: sub.user.name,
+    subscriptionName: sub.name,
+    amount: sub.amount,
+    renewalDate: sub.nextRenewalDate,
+    daysBefore,
+  });
+
+  try {
+    await sendReminderEmail({
+      to: sub.user.email,
+      subject,
+      text,
+    });
+
+    await prisma.reminder.update({
+      where: { id: reminder.id },
+      data: {
+        status: 'SENT',
+        sentAt: new Date(),
+        errorMessage: null,
+      },
+    });
+    return 'sent';
+  } catch (err) {
+    await prisma.reminder.update({
+      where: { id: reminder.id },
+      data: {
+        status: 'FAILED',
+        errorMessage: err.message,
+      },
+    });
+    return 'failed';
+  }
+}
+
+/**
+ * Immediately check and send a due reminder for a single subscription
+ * (e.g. right after creating, editing, or resuming a subscription).
+ */
+async function checkSubscriptionReminderNow(subscriptionId, referenceDate = new Date()) {
+  const sub = await prisma.subscription.findUnique({
+    where: { id: subscriptionId },
+    include: {
+      user: {
+        select: { id: true, name: true, email: true },
+      },
+    },
+  });
+
+  if (!sub || sub.status !== 'ACTIVE' || !sub.user?.email) {
+    return { status: 'skipped' };
+  }
+
+  for (const daysBefore of REMINDER_OFFSETS) {
+    if (isEligibleForReminder(sub, referenceDate, daysBefore)) {
+      const result = await sendReminderForSubscription(
+        sub,
+        toUTCDate(sub.nextRenewalDate),
+        daysBefore
+      );
+      return { status: result, daysBefore };
+    }
+  }
+
+  return { status: 'not_due' };
+}
+
 /**
  * Find all ACTIVE subscriptions renewing in 3 days or today (payment day)
  * and send idempotent email reminders. Safe to run repeatedly across restarts.
@@ -118,83 +227,8 @@ async function processDueReminders(referenceDate = new Date()) {
       summary.checked += dueSubscriptions.length;
 
       for (const sub of dueSubscriptions) {
-        if (!sub.user || !sub.user.email) {
-          summary.skipped += 1;
-          continue;
-        }
-
-        // Idempotent check using unique (subscriptionId, renewalDate, daysBefore)
-        const existing = await prisma.reminder.findUnique({
-          where: {
-            subscriptionId_renewalDate_daysBefore: {
-              subscriptionId: sub.id,
-              renewalDate: targetRenewalDate,
-              daysBefore,
-            },
-          },
-        });
-
-        if (existing && existing.status === 'SENT') {
-          summary.skipped += 1;
-          continue;
-        }
-
-        let reminder = existing;
-        if (!reminder) {
-          try {
-            reminder = await prisma.reminder.create({
-              data: {
-                userId: sub.userId,
-                subscriptionId: sub.id,
-                renewalDate: targetRenewalDate,
-                daysBefore,
-                scheduledFor: new Date(),
-                status: 'PENDING',
-              },
-            });
-          } catch (err) {
-            if (err.code === 'P2002') {
-              summary.skipped += 1;
-              continue;
-            }
-            throw err;
-          }
-        }
-
-        const { subject, text } = buildReminderEmail({
-          userName: sub.user.name,
-          subscriptionName: sub.name,
-          amount: sub.amount,
-          renewalDate: sub.nextRenewalDate,
-          daysBefore,
-        });
-
-        try {
-          await sendReminderEmail({
-            to: sub.user.email,
-            subject,
-            text,
-          });
-
-          await prisma.reminder.update({
-            where: { id: reminder.id },
-            data: {
-              status: 'SENT',
-              sentAt: new Date(),
-              errorMessage: null,
-            },
-          });
-          summary.sent += 1;
-        } catch (err) {
-          await prisma.reminder.update({
-            where: { id: reminder.id },
-            data: {
-              status: 'FAILED',
-              errorMessage: err.message,
-            },
-          });
-          summary.failed += 1;
-        }
+        const outcome = await sendReminderForSubscription(sub, targetRenewalDate, daysBefore);
+        summary[outcome] += 1;
       }
     }
 
@@ -210,5 +244,6 @@ module.exports = {
   buildReminderEmail,
   isEligibleForReminder,
   sendReminderEmail,
+  checkSubscriptionReminderNow,
   processDueReminders,
 };
