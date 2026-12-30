@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
 import { apiRequest } from '../api/client';
-import { CATEGORIES, CYCLE_LABELS, todayISO } from '../utils/format';
+import { CATEGORIES, CYCLE_LABELS, POPULAR_PRESETS, todayISO } from '../utils/format';
 
 export default function SubscriptionModal({ initialData = null, onClose, onSaved }) {
   const isEditing = Boolean(initialData?.id);
@@ -15,6 +15,13 @@ export default function SubscriptionModal({ initialData = null, onClose, onSaved
   const [notes, setNotes] = useState(initialData?.notes || '');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  function applyPreset(preset) {
+    setName(preset.name);
+    setAmount(String(preset.amount));
+    setBillingCycle(preset.billingCycle);
+    setCategory(preset.category);
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -73,6 +80,35 @@ export default function SubscriptionModal({ initialData = null, onClose, onSaved
             <X size={16} />
           </button>
         </div>
+
+        {!isEditing && (
+          <div style={{ marginBottom: 18 }}>
+            <div
+              style={{
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                color: 'var(--ink-muted)',
+                textTransform: 'uppercase',
+                letterSpacing: '0.05em',
+                marginBottom: 8,
+              }}
+            >
+              Quick Fill Popular Plans
+            </div>
+            <div className="preset-chips">
+              {POPULAR_PRESETS.map((preset) => (
+                <button
+                  key={preset.name}
+                  type="button"
+                  className="preset-chip"
+                  onClick={() => applyPreset(preset)}
+                >
+                  {preset.name} • ₹{preset.amount}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {error && <div className="alert-error">{error}</div>}
 

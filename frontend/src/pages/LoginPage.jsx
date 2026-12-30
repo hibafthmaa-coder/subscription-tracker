@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Sparkles } from 'lucide-react';
+import { Sparkles, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
@@ -27,57 +27,87 @@ export default function LoginPage() {
 
   return (
     <div className="auth-shell">
-      <div className="auth-card">
-        <div className="brand" style={{ marginBottom: 24 }}>
-          <span className="brand-badge">
-            <Sparkles size={18} />
-          </span>
-          <span>SubTrack</span>
+      <div className="auth-split">
+        <div className="auth-showcase">
+          <div>
+            <div className="brand" style={{ color: '#ffffff', marginBottom: 26 }}>
+              <span
+                className="brand-badge"
+                style={{ background: 'rgba(255,255,255,0.16)', boxShadow: 'none' }}
+              >
+                <Sparkles size={18} />
+              </span>
+              <span>SubTrack</span>
+            </div>
+            <h2 style={{ fontSize: '1.85rem', fontWeight: 800, lineHeight: 1.2, marginBottom: 12 }}>
+              Every recurring rupee, clearly tracked.
+            </h2>
+            <p style={{ color: 'rgba(255,255,255,0.75)', fontSize: '0.93rem' }}>
+              Keep your personal subscriptions, payment history, and renewal alerts in one private workspace.
+            </p>
+          </div>
+
+          <div className="auth-feature-list">
+            <div className="auth-feature-item">
+              <CheckCircle2 size={17} color="#c084fc" />
+              <span>Monthly & yearly INR equivalent totals</span>
+            </div>
+            <div className="auth-feature-item">
+              <CheckCircle2 size={17} color="#c084fc" />
+              <span>Email reminders 3 days before & on payment day</span>
+            </div>
+            <div className="auth-feature-item">
+              <CheckCircle2 size={17} color="#c084fc" />
+              <span>Private payment & subscription history</span>
+            </div>
+          </div>
         </div>
 
-        <h1 style={{ fontSize: '1.75rem', fontWeight: 800, marginBottom: 6 }}>Welcome back</h1>
-        <p style={{ color: 'var(--ink-secondary)', marginBottom: 22, fontSize: '0.94rem' }}>
-          Sign in to manage your recurring subscriptions and renewal reminders.
-        </p>
+        <div className="auth-form-pane">
+          <h1 style={{ fontSize: '1.75rem', fontWeight: 800, marginBottom: 6 }}>Welcome back</h1>
+          <p style={{ color: 'var(--ink-secondary)', marginBottom: 24, fontSize: '0.92rem' }}>
+            Sign in to view your recurring spending and upcoming renewals.
+          </p>
 
-        {error && <div className="alert-error">{error}</div>}
+          {error && <div className="alert-error">{error}</div>}
 
-        <form className="form-grid" onSubmit={handleSubmit}>
-          <div className="field">
-            <label htmlFor="login-email">Email address</label>
-            <input
-              id="login-email"
-              type="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-          </div>
+          <form className="form-grid" onSubmit={handleSubmit}>
+            <div className="field">
+              <label htmlFor="login-email">Email address</label>
+              <input
+                id="login-email"
+                type="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+            </div>
 
-          <div className="field">
-            <label htmlFor="login-password">Password</label>
-            <input
-              id="login-password"
-              type="password"
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </div>
+            <div className="field">
+              <label htmlFor="login-password">Password</label>
+              <input
+                id="login-password"
+                type="password"
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+            </div>
 
-          <button type="submit" className="btn btn-primary" disabled={loading} style={{ marginTop: 6 }}>
-            {loading ? 'Signing in...' : 'Sign In'}
-          </button>
-        </form>
+            <button type="submit" className="btn btn-primary" disabled={loading} style={{ marginTop: 6 }}>
+              {loading ? 'Signing in...' : 'Sign In'}
+            </button>
+          </form>
 
-        <p style={{ marginTop: 20, textAlign: 'center', fontSize: '0.9rem', color: 'var(--ink-secondary)' }}>
-          Don&apos;t have an account?{' '}
-          <Link to="/register" style={{ color: 'var(--accent-purple)', fontWeight: 700 }}>
-            Create one
-          </Link>
-        </p>
+          <p style={{ marginTop: 22, textAlign: 'center', fontSize: '0.9rem', color: 'var(--ink-secondary)' }}>
+            Don&apos;t have an account?{' '}
+            <Link to="/register" style={{ color: 'var(--accent-purple-hover)', fontWeight: 700 }}>
+              Create one
+            </Link>
+          </p>
+        </div>
       </div>
     </div>
   );

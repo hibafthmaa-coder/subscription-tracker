@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, ArrowRight, Calendar, TrendingUp, CreditCard } from 'lucide-react';
+import { Plus, ArrowRight, Calendar, TrendingUp, CreditCard, BellRing } from 'lucide-react';
 import { apiRequest } from '../api/client';
-import { CYCLE_LABELS, formatDate, formatINR } from '../utils/format';
+import {
+  CYCLE_LABELS,
+  daysUntil,
+  formatCountdown,
+  formatDate,
+  formatINR,
+  getServiceBrand,
+} from '../utils/format';
 import SubscriptionModal from '../components/SubscriptionModal';
 
 export default function DashboardPage() {
@@ -28,13 +35,19 @@ export default function DashboardPage() {
     loadSummary();
   }, [loadSummary]);
 
+  const dueSoonCount =
+    summary?.upcomingRenewals?.filter((sub) => {
+      const d = daysUntil(sub.nextRenewalDate);
+      return d !== null && d >= 0 && d <= 3;
+    }).length || 0;
+
   return (
     <div>
       <div className="page-header">
         <div>
           <h1 className="page-title">Recurring Overview</h1>
           <p className="page-subtitle">
-            Track your active INR subscriptions, estimated recurring costs, and upcoming renewals.
+            Your active INR subscriptions, normalized spending, and upcoming renewal timeline.
           </p>
         </div>
         <button type="button" className="btn btn-primary" onClick={() => setShowAdd(true)}>
@@ -50,22 +63,24 @@ export default function DashboardPage() {
       ) : (
         <>
           <div className="dashboard-grid">
-            {/* Deep Indigo Featured Card inspired by reference UI */}
             <div className="card-featured">
-              <span className="featured-pill">Active Recurring</span>
+              <span className="featured-pill">
+                <BellRing size={13} />
+                Active Recurring
+              </span>
               <div className="metric-label">Monthly Equivalent</div>
               <div className="metric-value">{formatINR(summary?.monthlyEquivalent)}</div>
-              <p className="muted-text" style={{ fontSize: '0.85rem', marginTop: 10 }}>
+              <p className="muted-text" style={{ fontSize: '0.84rem', marginTop: 10 }}>
                 Normalized across {summary?.activeCount || 0} active subscription
                 {summary?.activeCount === 1 ? '' : 's'} (estimate, not actual monthly charge).
               </p>
             </div>
 
-            <div className="card">
-              <div className="metric-label">Yearly Equivalent</div>
+            <div className="card card-interactive">
+              <div className="metric-label">Yearly Projection</div>
               <div className="metric-value">{formatINR(summary?.yearlyEquivalent)}</div>
-              <p style={{ color: 'var(--ink-secondary)', fontSize: '0.86rem', marginTop: 10 }}>
-                Monthly equivalent × 12 for active subscriptions.
+              <p style={{ color: 'var(--ink-secondary)', fontSize: '0.85rem', marginTop: 10 }}>
+                Monthly equivalent × 12 • {dueSoonCount} renewing within 3 days.
               </p>
               <Link
                 to="/analytics"
@@ -77,10 +92,10 @@ export default function DashboardPage() {
               </Link>
             </div>
 
-            <div className="card">
+            <div className="card card-interactive">
               <div className="metric-label">Quick Actions</div>
-              <p style={{ color: 'var(--ink-secondary)', fontSize: '0.9rem', marginBottom: 18 }}>
-                Record manual payments or inspect your category spending breakdown.
+              <p style={{ color: 'var(--ink-secondary)', fontSize: '0.88rem', marginBottom: 18 }}>
+                Record manual payments or manage your active recurring plans.
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <Link to="/payments" className="btn btn-ghost btn-sm">
@@ -101,13 +116,14 @@ export default function DashboardPage() {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
+                gap: 12,
                 marginBottom: 18,
               }}
             >
               <div>
                 <h2 style={{ fontSize: '1.2rem', fontWeight: 800 }}>Upcoming Renewals</h2>
-                <p style={{ color: 'var(--ink-secondary)', fontSize: '0.86rem' }}>
-                  Email reminders are sent 3 days before each active renewal date.
+                <p style={{ color: 'var(--ink-secondary)', fontSize: '0.85rem' }}>
+                  Email alerts trigger 3 days before and on the payment day.
                 </p>
               </div>
               <Link to="/subscriptions" className="btn btn-ghost btn-sm">
@@ -128,31 +144,46 @@ export default function DashboardPage() {
               </div>
             ) : (
               <div className="list-stack">
-                {summary.upcomingRenewals.map((sub) => (
-                  <Link key={sub.id} to={`/subscriptions/${sub.id}`} className="list-row">
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: '1rem' }}>{sub.name}</div>
-                      <div style={{ fontSize: '0.83rem', color: 'var(--ink-secondary)', marginTop: 2 }}>
-                        {sub.category} • {CYCLE_LABELS[sub.billingCycle]}
+                {summary.upcomingRenewals.map((sub) => {
+                  const brand = getServiceBrand(sub.name);
+                  const countdown = formatCountdown(sub.nextRenewalDate);
+                  return (
+                    <Link key={sub.id} to={`/subscriptions/${sub.id}`} className="list-row">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                        <span className="service-avatar" style={{ background: brand.bg }}>
+                          {brand.label}
+                        </span>
+                        <div>
+                          <div style={{ fontWeight: 700, fontSize: '1rem' }}>{sub.name}</div>
+                          <div style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)', marginTop: 2 }}>
+                            {sub.category} • {CYCLE_LABELS[sub.billingCycle]}
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontWeight: 800, fontSize: '1rem' }}>{formatINR(sub.amount)}</div>
-                      <div
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
-                          fontSize: '0.8rem',
-                          color: 'var(--ink-secondary)',
-                        }}
-                      >
-                        <Calendar size={13} />
-                        {formatDate(sub.nextRenewalDate)}
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                        <span className={`badge badge-countdown-${countdown.tone}`}>
+                          {countdown.text}
+                        </span>
+                        <div style={{ textAlign: 'right' }}>
+                          <div style={{ fontWeight: 800, fontSize: '1rem' }}>{formatINR(sub.amount)}</div>
+                          <div
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              fontSize: '0.79rem',
+                              color: 'var(--ink-secondary)',
+                            }}
+                          >
+                            <Calendar size={12} />
+                            {formatDate(sub.nextRenewalDate)}
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  </Link>
-                ))}
+                    </Link>
+                  );
+                })}
               </div>
             )}
           </div>

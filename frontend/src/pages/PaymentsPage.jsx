@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus, CheckCircle, Pencil } from 'lucide-react';
 import { apiRequest } from '../api/client';
-import { formatDate, formatINR } from '../utils/format';
+import { formatDate, formatINR, getServiceBrand } from '../utils/format';
 import PaymentModal from '../components/PaymentModal';
 
 export default function PaymentsPage() {
@@ -46,6 +46,14 @@ export default function PaymentsPage() {
     }
   }
 
+  const stats = useMemo(() => {
+    const paidTotal = payments
+      .filter((p) => p.status === 'PAID')
+      .reduce((acc, p) => acc + Number(p.amount || 0), 0);
+    const pendingCount = payments.filter((p) => p.status === 'PENDING').length;
+    return { paidTotal, pendingCount, totalCount: payments.length };
+  }, [payments]);
+
   return (
     <div>
       <div className="page-header">
@@ -67,6 +75,29 @@ export default function PaymentsPage() {
       </div>
 
       {error && <div className="alert-error">{error}</div>}
+
+      {!loading && payments.length > 0 && (
+        <div className="kpi-strip">
+          <div className="card">
+            <div className="metric-label">Total Recorded Paid</div>
+            <div className="metric-value" style={{ fontSize: '1.75rem' }}>
+              {formatINR(stats.paidTotal)}
+            </div>
+          </div>
+          <div className="card">
+            <div className="metric-label">Pending Payments</div>
+            <div className="metric-value" style={{ fontSize: '1.75rem' }}>
+              {stats.pendingCount}
+            </div>
+          </div>
+          <div className="card">
+            <div className="metric-label">Total Entries</div>
+            <div className="metric-value" style={{ fontSize: '1.75rem' }}>
+              {stats.totalCount}
+            </div>
+          </div>
+        </div>
+      )}
 
       {loading ? (
         <div className="card">Loading payment history...</div>
@@ -94,42 +125,57 @@ export default function PaymentsPage() {
               </tr>
             </thead>
             <tbody>
-              {payments.map((p) => (
-                <tr key={p.id}>
-                  <td>{formatDate(p.paymentDate)}</td>
-                  <td style={{ fontWeight: 700 }}>{p.subscriptionName || 'Subscription'}</td>
-                  <td style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
-                    {p.billingCycleKey}
-                  </td>
-                  <td style={{ fontWeight: 800 }}>{formatINR(p.amount)}</td>
-                  <td>
-                    <span className={`badge badge-${p.status.toLowerCase()}`}>{p.status}</span>
-                  </td>
-                  <td style={{ color: 'var(--ink-secondary)' }}>{p.notes || '—'}</td>
-                  <td>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      {p.status === 'PENDING' && (
+              {payments.map((p) => {
+                const brand = getServiceBrand(p.subscriptionName || '');
+                return (
+                  <tr key={p.id}>
+                    <td>{formatDate(p.paymentDate)}</td>
+                    <td>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span
+                          className="service-avatar service-avatar-sm"
+                          style={{ background: brand.bg }}
+                        >
+                          {brand.label}
+                        </span>
+                        <span style={{ fontWeight: 700 }}>
+                          {p.subscriptionName || 'Subscription'}
+                        </span>
+                      </div>
+                    </td>
+                    <td style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
+                      {p.billingCycleKey}
+                    </td>
+                    <td style={{ fontWeight: 800 }}>{formatINR(p.amount)}</td>
+                    <td>
+                      <span className={`badge badge-${p.status.toLowerCase()}`}>{p.status}</span>
+                    </td>
+                    <td style={{ color: 'var(--ink-secondary)' }}>{p.notes || '—'}</td>
+                    <td>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        {p.status === 'PENDING' && (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() => handleConfirmPaid(p.id)}
+                          >
+                            <CheckCircle size={13} />
+                            Mark Paid
+                          </button>
+                        )}
                         <button
                           type="button"
-                          className="btn btn-primary btn-sm"
-                          onClick={() => handleConfirmPaid(p.id)}
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => setEditingPayment(p)}
                         >
-                          <CheckCircle size={13} />
-                          Mark Paid
+                          <Pencil size={13} />
+                          Edit
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => setEditingPayment(p)}
-                      >
-                        <Pencil size={13} />
-                        Edit
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
