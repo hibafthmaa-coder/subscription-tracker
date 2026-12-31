@@ -49,18 +49,22 @@ test('buildReminderEmail formats 3-day advance and payment-day emails', () => {
   assert.match(advance.text, /Hello Aarav,/);
   assert.match(advance.text, /Netflix subscription is scheduled to renew in 3 days/);
   assert.match(advance.text, /30 December 2026/);
+  assert.match(advance.html, /SubTrack/);
+  assert.match(advance.html, /Renews in 3 Days/);
 
   const paymentDay = buildReminderEmail({
     userName: 'Aarav',
-    subscriptionName: 'Netflix',
+    subscriptionName: 'Netflix <Test>',
     amount: 199,
     renewalDate: '2026-12-27',
     daysBefore: 0,
   });
 
-  assert.equal(paymentDay.subject, 'Your Netflix subscription renews today');
+  assert.equal(paymentDay.subject, 'Your Netflix <Test> subscription renews today');
   assert.match(paymentDay.text, /due for payment today/);
   assert.match(paymentDay.text, /27 December 2026/);
+  assert.match(paymentDay.html, /Payment Due Today/);
+  assert.match(paymentDay.html, /Netflix &lt;Test&gt;/);
 });
 
 test('processDueReminders prevents overlapping runs and releases lock on error', async (t) => {

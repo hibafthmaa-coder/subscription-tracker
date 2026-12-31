@@ -9,9 +9,71 @@ function isEmailConfigured() {
   return Boolean(process.env.EMAIL_API_KEY && process.env.EMAIL_FROM);
 }
 
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function buildReminderHtml({ userName, subscriptionName, formattedAmount, formattedDate, daysBefore }) {
+  const safeUser = escapeHtml(userName);
+  const safeSub = escapeHtml(subscriptionName);
+  const badgeText = daysBefore === 0 ? 'Payment Due Today' : `Renews in ${daysBefore} Days`;
+  const headline =
+    daysBefore === 0
+      ? `Your ${safeSub} subscription is due today`
+      : `Your ${safeSub} subscription renews in ${daysBefore} days`;
+
+  return `<!doctype html>
+<html>
+  <body style="margin:0;padding:24px;background:#f4f0fa;font-family:Arial,Helvetica,sans-serif;color:#1d1548;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:20px;overflow:hidden;box-shadow:0 12px 30px rgba(29,21,72,0.08);">
+      <tr>
+        <td style="background:#1d1548;padding:24px 28px;color:#ffffff;">
+          <div style="font-size:13px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#d8b4fe;margin-bottom:8px;">SubTrack • ${badgeText}</div>
+          <div style="font-size:20px;font-weight:800;line-height:1.3;">${headline}</div>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:24px 28px;">
+          <p style="margin:0 0 16px;font-size:15px;color:#4b465c;">Hello ${safeUser},</p>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#faf7ff;border:1px solid #ece4f8;border-radius:14px;padding:16px;">
+            <tr>
+              <td style="padding:6px 0;font-size:13px;color:#68627d;">Service</td>
+              <td style="padding:6px 0;font-size:14px;font-weight:700;text-align:right;color:#1d1548;">${safeSub}</td>
+            </tr>
+            <tr>
+              <td style="padding:6px 0;font-size:13px;color:#68627d;">Amount</td>
+              <td style="padding:6px 0;font-size:15px;font-weight:800;text-align:right;color:#1d1548;">${escapeHtml(formattedAmount)}</td>
+            </tr>
+            <tr>
+              <td style="padding:6px 0;font-size:13px;color:#68627d;">Renewal Date</td>
+              <td style="padding:6px 0;font-size:14px;font-weight:700;text-align:right;color:#1d1548;">${escapeHtml(formattedDate)}</td>
+            </tr>
+          </table>
+          <p style="margin:18px 0 0;font-size:13px;line-height:1.5;color:#68627d;">
+            Please check your subscription if you need to pause, cancel, or record your payment.
+          </p>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+}
+
 function buildReminderEmail({ userName, subscriptionName, amount, renewalDate, daysBefore = 3 }) {
   const formattedAmount = formatINR(amount);
   const formattedDate = formatReadableDate(renewalDate);
+  const html = buildReminderHtml({
+    userName,
+    subscriptionName,
+    formattedAmount,
+    formattedDate,
+    daysBefore,
+  });
 
   if (daysBefore === 0) {
     const subject = `Your ${subscriptionName} subscription renews today`;
@@ -25,7 +87,7 @@ function buildReminderEmail({ userName, subscriptionName, amount, renewalDate, d
       'Please check your subscription or record your payment once completed.',
     ].join('\n');
 
-    return { subject, text };
+    return { subject, text, html };
   }
 
   const subject = `Your ${subscriptionName} subscription renews in ${daysBefore} days`;
@@ -39,7 +101,7 @@ function buildReminderEmail({ userName, subscriptionName, amount, renewalDate, d
     'Please check your subscription if you need to make any changes.',
   ].join('\n');
 
-  return { subject, text };
+  return { subject, text, html };
 }
 
 /**
@@ -55,7 +117,7 @@ function isEligibleForReminder(subscription, referenceDate = new Date(), daysBef
 /**
  * Send email via Resend. Throws a clear error if provider is not configured or send fails.
  */
-async function sendReminderEmail({ to, subject, text }) {
+async function sendReminderEmail({ to, subject, text, html }) {
   if (!isEmailConfigured()) {
     throw new Error(
       'Email provider is not configured. Set EMAIL_API_KEY and EMAIL_FROM in your environment variables.'
@@ -68,6 +130,7 @@ async function sendReminderEmail({ to, subject, text }) {
     to: [to],
     subject,
     text,
+    html,
   });
 
   if (error) {
@@ -120,7 +183,7 @@ async function sendReminderForSubscription(sub, targetRenewalDate, daysBefore) {
     }
   }
 
-  const { subject, text } = buildReminderEmail({
+  const { subject, text, html } = buildReminderEmail({
     userName: sub.user.name,
     subscriptionName: sub.name,
     amount: sub.amount,
@@ -133,6 +196,7 @@ async function sendReminderForSubscription(sub, targetRenewalDate, daysBefore) {
       to: sub.user.email,
       subject,
       text,
+      html,
     });
 
     await prisma.reminder.update({
