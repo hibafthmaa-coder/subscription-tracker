@@ -6,6 +6,10 @@ const { addDaysUTC, toUTCDate, formatReadableDate } = require('../utils/dates');
 
 const REMINDER_OFFSETS = [3, 0];
 
+function isBrevoConfigured() {
+  return Boolean(process.env.BREVO_API_KEY && process.env.EMAIL_FROM);
+}
+
 function isSmtpConfigured() {
   return Boolean(
     process.env.SMTP_HOST &&
@@ -20,7 +24,19 @@ function isResendConfigured() {
 }
 
 function isEmailConfigured() {
-  return isSmtpConfigured() || isResendConfigured();
+  return isBrevoConfigured() || isSmtpConfigured() || isResendConfigured();
+}
+
+function parseEmailFrom(fromValue) {
+  const raw = String(fromValue || '').trim();
+  const match = raw.match(/^(.*)<([^>]+)>$/);
+  if (match) {
+    return {
+      name: match[1].trim().replace(/^["']|["']$/g, '') || 'SubTrack',
+      email: match[2].trim(),
+    };
+  }
+  return { name: 'SubTrack', email: raw };
 }
 
 function escapeHtml(str) {
@@ -129,9 +145,35 @@ function isEligibleForReminder(subscription, referenceDate = new Date(), daysBef
 }
 
 /**
- * Send email via SMTP (Brevo/Gmail) when configured, or Resend as fallback.
+ * Send email via Brevo HTTPS API, SMTP (Nodemailer), or Resend fallback.
  */
 async function sendReminderEmail({ to, subject, text, html }) {
+  if (isBrevoConfigured()) {
+    const sender = parseEmailFrom(process.env.EMAIL_FROM);
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'api-key': process.env.BREVO_API_KEY,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        sender,
+        to: [{ email: to }],
+        subject,
+        htmlContent: html,
+        textContent: text,
+      }),
+    });
+
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData.message || `Brevo API failed (${response.status}).`);
+    }
+
+    return response.json();
+  }
+
   if (isSmtpConfigured()) {
     const port = Number(process.env.SMTP_PORT || 587);
     const transporter = nodemailer.createTransport({
