@@ -85,7 +85,15 @@ export default function LoginPage() {
             </div>
 
             <div className="field">
-              <label htmlFor="login-password">Password</label>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <label htmlFor="login-password" style={{ marginBottom: 0 }}>Password</label>
+                <Link
+                  to="/forgot-password"
+                  style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--accent-purple-hover)' }}
+                >
+                  Forgot password?
+                </Link>
+              </div>
               <input
                 id="login-password"
                 type="password"

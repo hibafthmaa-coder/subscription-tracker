@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, CheckCircle, Pencil } from 'lucide-react';
+import { Plus, CheckCircle, Pencil, Download } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import { formatDate, formatINR, getServiceBrand } from '../utils/format';
 import PaymentModal from '../components/PaymentModal';
+
+function escapeCsvCell(value) {
+  const str = String(value ?? '');
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
 
 export default function PaymentsPage() {
   const [payments, setPayments] = useState([]);
@@ -54,6 +62,28 @@ export default function PaymentsPage() {
     return { paidTotal, pendingCount, totalCount: payments.length };
   }, [payments]);
 
+  function handleExportCsv() {
+    const header = ['Date', 'Subscription', 'Billing Cycle Key', 'Amount (INR)', 'Status', 'Notes'];
+    const rows = payments.map((p) => [
+      p.paymentDate,
+      p.subscriptionName || 'Subscription',
+      p.billingCycleKey,
+      Number(p.amount || 0).toFixed(2),
+      p.status,
+      p.notes || '',
+    ]);
+    const csv = [header, ...rows].map((row) => row.map(escapeCsvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `subtrack-payments-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <div>
       <div className="page-header">
@@ -63,15 +93,26 @@ export default function PaymentsPage() {
             Manual payment records (newest first). Confirmed Paid entries advance the subscription&apos;s next renewal date.
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={subscriptions.length === 0}
-          onClick={() => setShowModal(true)}
-        >
-          <Plus size={18} />
-          Record Payment
-        </button>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={payments.length === 0}
+            onClick={handleExportCsv}
+          >
+            <Download size={17} />
+            Export CSV
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={subscriptions.length === 0}
+            onClick={() => setShowModal(true)}
+          >
+            <Plus size={18} />
+            Record Payment
+          </button>
+        </div>
       </div>
 
       {error && <div className="alert-error">{error}</div>}
