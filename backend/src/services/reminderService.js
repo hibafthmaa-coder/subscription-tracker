@@ -1,12 +1,26 @@
 const { Resend } = require('resend');
+const nodemailer = require('nodemailer');
 const prisma = require('../prisma');
 const { formatINR } = require('../utils/calculations');
 const { addDaysUTC, toUTCDate, formatReadableDate } = require('../utils/dates');
 
 const REMINDER_OFFSETS = [3, 0];
 
-function isEmailConfigured() {
+function isSmtpConfigured() {
+  return Boolean(
+    process.env.SMTP_HOST &&
+      process.env.SMTP_USER &&
+      process.env.SMTP_PASS &&
+      process.env.EMAIL_FROM
+  );
+}
+
+function isResendConfigured() {
   return Boolean(process.env.EMAIL_API_KEY && process.env.EMAIL_FROM);
+}
+
+function isEmailConfigured() {
+  return isSmtpConfigured() || isResendConfigured();
 }
 
 function escapeHtml(str) {
@@ -115,29 +129,51 @@ function isEligibleForReminder(subscription, referenceDate = new Date(), daysBef
 }
 
 /**
- * Send email via Resend. Throws a clear error if provider is not configured or send fails.
+ * Send email via SMTP (Brevo/Gmail) when configured, or Resend as fallback.
  */
 async function sendReminderEmail({ to, subject, text, html }) {
-  if (!isEmailConfigured()) {
-    throw new Error(
-      'Email provider is not configured. Set EMAIL_API_KEY and EMAIL_FROM in your environment variables.'
-    );
+  if (isSmtpConfigured()) {
+    const port = Number(process.env.SMTP_PORT || 587);
+    const transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port,
+      secure: port === 465,
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS,
+      },
+    });
+
+    const info = await transporter.sendMail({
+      from: process.env.EMAIL_FROM,
+      to,
+      subject,
+      text,
+      html,
+    });
+    return info;
   }
 
-  const resend = new Resend(process.env.EMAIL_API_KEY);
-  const { data, error } = await resend.emails.send({
-    from: process.env.EMAIL_FROM,
-    to: [to],
-    subject,
-    text,
-    html,
-  });
+  if (isResendConfigured()) {
+    const resend = new Resend(process.env.EMAIL_API_KEY);
+    const { data, error } = await resend.emails.send({
+      from: process.env.EMAIL_FROM,
+      to: [to],
+      subject,
+      text,
+      html,
+    });
 
-  if (error) {
-    throw new Error(error.message || 'Resend failed to send reminder email.');
+    if (error) {
+      throw new Error(error.message || 'Resend failed to send reminder email.');
+    }
+
+    return data;
   }
 
-  return data;
+  throw new Error(
+    'Email provider is not configured. Set SMTP_HOST/SMTP_USER/SMTP_PASS/EMAIL_FROM (or EMAIL_API_KEY/EMAIL_FROM) in your environment variables.'
+  );
 }
 
 let isProcessingReminders = false;
